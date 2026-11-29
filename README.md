@@ -10,7 +10,7 @@ Nama di app, manifest, dan ikon: **Investing**. Ikon biru orisinal (huruf I + ga
 - **Masuk/Daftar** — email + kata sandi. Hash PBKDF2-SHA256 ber-salt disimpan di localStorage (bukan kata sandi polos). Watchlist terpisah per pengguna. Tombol Keluar ada di header.
 - **Beranda** — penyaring momentum, **Ikut Bandar** (berbasis volume, bukan broker summary), statistik jujur dari backtest.
 - **Saham** — cari emiten, kartu Sinyal BELI / TUNGGU / JUAL, badge Ikut Bandar dan OB, grafik candle + zona order block.
-- **Dividen** — yield TTM, ex-date Yahoo, kalkulator, catatan pajak.
+- **Dividen** — jadwal beli & uang cair, imbal hasil, filter **Bayar 3–4x setahun**, daftar **Dividen Pilihan** (urut imbal hasil / hari beli / frekuensi / Aman dulu, bintang watchlist, peringatan jebakan imbal hasil), kalkulator modal (default Rp5 juta), catatan pajak. Frekuensi dihitung jujur (bukan jumlah mentah 365 hari). Kode `*ECF` tidak masuk daftar.
 - **Belajar / Metode** — materi + kuis, termasuk pelajaran order block.
 - **Berita** — RSS CNBC Market, Kontan Investasi, IDX Channel.
 
@@ -54,6 +54,8 @@ File: `data/market.json` (BEI), `market_us.json`, `market_jp.json`, `backtest*.j
 - **AS resmi:** Nasdaq dividend calendar (ex, record, payment, DPS) — cakupan terutama saham listing Nasdaq; saham NYSE pakai perkiraan. Beli paling lambat = 1 hari bursa sebelum ex (T+1).
 - **Jepang:** belum ada sumber resmi gratis → perkiraan dari ex-date Yahoo tahun lalu; cair ±70 hari setelah recording (pola umum setelah RUPS).
 - Riwayat disimpan di `div_hist_id.json` / `div_hist_us.json` (backfill 400 hari sekali, lalu jendela −25…+100 hari tiap rebuild).
+
+**Frekuensi 3–4x setahun (v6):** dihitung di `dividends.py` saat rebuild penuh. Memakai pola ex-date / recording (bukan tanggal cair), menggabungkan pembayaran di periode yang sama (mis. Nov 2025 + Nov 2026 = 1x), dan field frekuensi Nasdaq kalau ada. Kode `*ECF` (crowdfunding) diabaikan. Jepang: ex-date Yahoo (nyata); tanggal cair tetap perkiraan; mayoritas saham Jepang 2x. Setiap kartu menampilkan total dividen setahun, imbal hasil (dihitung ulang dari harga terbaru kalau ada), label Aman / Cukup / Hati-hati (soal kejelasan jadwal & risiko yield, bukan saran beli), tombol bintang watchlist, dan peringatan jebakan imbal hasil jika angkanya sangat tinggi. Service worker: `investing-v6`.
 
 Buka app (jangan `file://`): `python3 -m http.server 8765` → http://127.0.0.1:8765/
 

@@ -94,6 +94,7 @@
     divMonth: 0,
     divShowAll: false,
     divExplainOpen: true,
+    divSort: "yield",
   };
 
   const $ = (sel, el = document) => el.querySelector(sel);
@@ -833,14 +834,18 @@
       </div>
 
       <div class="card">
-        <h3>Dividen — kapan beli &amp; kapan cair</h3>
-        ${s.div?.next ? `<div class="mb">${countdown(s.div.next)} ${s.div.next_is_official ? `<span class="badge beli">jadwal resmi</span>` : `<span class="badge tunggu">perkiraan</span>`}</div>${schedTable(s.div.next)}` : `<p class="muted">Belum ada jadwal dividen berikutnya (resmi maupun perkiraan).</p>`}
-        ${s.div?.next && !s.div.next_is_official ? `<p class="small muted">${escapeHtml(s.div.next.cum?.basis || "")}. Tanggal cair: ${escapeHtml(s.div.next.pay?.basis || "")}.</p>` : ""}
+        <h3>Dividen — kapan beli &amp; kapan uang cair</h3>
+        <div class="mb">${freqBadge(s)} ${cautionBadge(s)} ${s.div?.next ? (s.div.next_is_official ? `<span class="badge beli">Sudah diumumkan</span>` : `<span class="badge tunggu">Masih perkiraan</span>`) : ""}</div>
+        ${s.div?.next ? `<div class="mb">${countdown(s.div.next)}</div>${schedTable(s.div.next)}` : `<p class="muted">Belum ada jadwal dividen berikutnya (resmi maupun perkiraan).</p>`}
+        ${s.div?.next && !s.div.next_is_official ? `<p class="small muted">${escapeHtml(s.div.next.cum?.basis || "")}. Uang cair: ${escapeHtml(s.div.next.pay?.basis || "")}.</p>` : ""}
         ${s.div?.next?.source_url ? `<p class="small faint">Sumber: <a href="${escapeHtml(s.div.next.source_url)}" target="_blank" rel="noopener">pengumuman KSEI (PDF)</a></p>` : ""}
-        <p class="mt">DPS 12 bulan terakhir <strong>${s.dps_ttm ? fmtNum(s.dps_ttm, 2) : "—"}</strong> · yield <strong>${s.yield_ttm != null ? fmtNum(s.yield_ttm, 2) + "%" : "—"}</strong>${(s.div?.pay_months || []).length ? ` · Biasanya cair: <strong>${s.div.pay_months.map((m) => MONTHS[m - 1]).join(", ")}</strong>` : ""}</p>
+        ${yearLine(s)}
+        ${(s.div?.pay_months || []).length ? `<p class="small muted">Biasanya cair: <strong>${s.div.pay_months.map((m) => MONTHS[m - 1]).join(", ")}</strong></p>` : ""}
+        ${s.div?.freq_basis ? `<p class="small faint">${escapeHtml(s.div.freq_basis)}</p>` : ""}
+        ${s.div?.caution_basis ? `<p class="small faint">${escapeHtml(s.div.caution_basis)}</p>` : ""}
         ${simLine(s, modalVal())}
         ${s.div?.last ? `<details class="mt"><summary class="small">Jadwal terakhir (${parseDay(s.div.last.pay?.date || s.div.last.ex?.date)})</summary>${schedTable(s.div.last)}</details>` : ""}
-        ${s.divs?.length ? `<details class="mt"><summary class="small">Riwayat ex-date Yahoo (${s.divs.length})</summary><table class="prose"><thead><tr><th>Ex-date</th><th>DPS</th></tr></thead><tbody>${s.divs.slice().reverse().map((d) => `<tr><td>${parseDay(d.ex)}</td><td>${fmtNum(d.dps, 2)}</td></tr>`).join("")}</tbody></table></details>` : ""}
+        ${s.divs?.length ? `<details class="mt"><summary class="small">Riwayat ex-date Yahoo (${s.divs.length})</summary><table class="prose"><thead><tr><th>Ex-date</th><th>Per lembar</th></tr></thead><tbody>${s.divs.slice().reverse().map((d) => `<tr><td>${parseDay(d.ex)}</td><td>${fmtNum(d.dps, 2)}</td></tr>`).join("")}</tbody></table></details>` : ""}
         <button type="button" class="icon-btn mt" data-calc-from="${s.code}">Hitung dividen saham ini</button>
       </div>
 
@@ -916,7 +921,7 @@
     if (r.foreign) return `<div class="sim small muted">DPS dibayar dalam ${escapeHtml(r.foreign)} — hitung manual di detail.</div>`;
     if (!r.lots) return `<div class="sim small muted">${modalWord(modal)} belum cukup untuk ${state.mkt === "us" ? "1 saham" : "1 lot"} (butuh ${rp(r.needOneLot)}).</div>`;
     if (!s.dps_ttm && r.dps == null) return "";
-    return `<div class="sim"><span class="lbl">Beli ${modalWord(modal)}</span> → ${lotWord(r.lots)} (${rp(r.cost)}) → dividen bersih ±<strong>${rp(r.netYear)}</strong>/tahun${r.netPer != null ? ` · ±${rp(r.netPer)} per pembayaran` : ""} <span class="faint">(dari pembayaran 12 bln terakhir, bukan jaminan)</span></div>`;
+    return `<div class="sim"><span class="lbl">Dapat berapa kalau beli ${modalWord(modal)}</span> → ${lotWord(r.lots)} → ±<strong>${rp(r.netYear)}</strong>/tahun <span class="faint">(setelah pajak, dari 12 bln terakhir, bukan jaminan)</span></div>`;
   }
   function stBadge(f) {
     if (!f) return `<span class="badge thin">—</span>`;
@@ -930,74 +935,178 @@
     const dc = daysBetween(t, n.cum.date);
     const pay = n.pay?.date;
     if (dc > 1) return `<span class="cd soon">Beli paling lambat ${dc} hari lagi</span>`;
-    if (dc === 1) return `<span class="cd soon">Besok hari terakhir beli (cum)</span>`;
-    if (dc === 0) return `<span class="cd now">Hari ini cum date — hari terakhir beli!</span>`;
+    if (dc === 1) return `<span class="cd soon">Besok hari terakhir beli</span>`;
+    if (dc === 0) return `<span class="cd now">Hari ini hari terakhir beli!</span>`;
     if (pay && daysBetween(t, pay) >= 0) {
       const dp = daysBetween(t, pay);
-      return `<span class="cd wait">Cum sudah lewat · yang sudah pegang tinggal tunggu cair ${dp === 0 ? "hari ini" : dp + " hari lagi"}</span>`;
+      return `<span class="cd wait">Hari beli sudah lewat · yang sudah pegang tinggal tunggu cair ${dp === 0 ? "hari ini" : dp + " hari lagi"}</span>`;
     }
     return `<span class="cd past">Sudah lewat, tunggu jadwal berikutnya</span>`;
   }
   function schedTable(n) {
     if (!n) return `<p class="muted small">Belum ada jadwal resmi dan pola tahun lalu tidak cukup untuk perkiraan.</p>`;
     const row = (lbl, f, strong) => `<tr><td>${lbl}</td><td>${f ? (strong ? `<strong>${parseDay(f.date)}</strong>` : parseDay(f.date)) : "—"}</td><td>${stBadge(f)}</td></tr>`;
+    const tip = (t) => `<details class="tip"><summary aria-label="Penjelasan">?</summary><span>${t}</span></details>`;
     return `<table class="sched"><tbody>
-      ${row("Beli paling lambat (cum date)", n.cum, true)}
-      ${row("Ex date (mulai boleh jual)", n.ex)}
-      ${row("Recording date", n.record)}
-      ${row("Tanggal cair (payment)", n.pay, true)}
+      ${row(`Beli paling lambat ${tip("Hari terakhir kamu bisa beli supaya masih dapat dividen.")}`, n.cum, true)}
+      ${row(`Uang cair ${tip("Tanggal uang dividen masuk ke rekening sekuritas, sudah dipotong pajak.")}`, n.pay, true)}
       <tr><td>Dividen per lembar</td><td><strong>${n.dps != null ? (n.dps_currency && n.dps_currency !== M().cur ? n.dps_currency + " " + fmtNum(n.dps, 3) : rp(n.dps, n.dps % 1 ? 2 : (M().cur === "USD" ? 2 : 0))) : "—"}</strong></td><td>${n.dps != null ? stBadge({ status: n.dps_status || "perkiraan", basis: "DPS" }) : ""}</td></tr>
-    </tbody></table>`;
+    </tbody></table>
+    <details class="mt more-dates"><summary class="small">Tanggal lainnya (ex &amp; recording)</summary>
+      <table class="sched"><tbody>
+        ${row("Ex date — mulai boleh jual, tetap dapat dividen kalau sudah beli", n.ex)}
+        ${row("Recording — tanggal pencatatan pemegang saham", n.record)}
+      </tbody></table>
+    </details>`;
+  }
+  function tip(text) {
+    return `<details class="tip"><summary aria-label="Penjelasan">?</summary><span>${escapeHtml(text)}</span></details>`;
+  }
+  function freqOf(s) {
+    const d = s.div || {};
+    if (d.freq_per_year) return d;
+    return d;
+  }
+  function liveYield(s) {
+    const price = quoteOf(s).price || s.price;
+    if (s.dps_ttm && price) return (s.dps_ttm / price) * 100;
+    return s.yield_ttm;
+  }
+  function yieldHigh() { return ({ id: 12, us: 8, jp: 5 })[state.mkt] || 12; }
+  function yieldMid() { return ({ id: 8, us: 5, jp: 3.5 })[state.mkt] || 8; }
+  function yieldFloor() { return ({ id: 4, us: 3, jp: 2.5 })[state.mkt] || 4; }
+  function cautionOf(s) {
+    const y = liveYield(s);
+    const high = yieldHigh();
+    const mid = yieldMid();
+    const official = !!s.div?.next_is_official;
+    const freq = freqOf(s).freq_per_year;
+    if (!isLiquid(s)) return { caution: "hati-hati", caution_basis: "Sahamnya sepi diperdagangkan, data bisa menipu. Bukan saran beli." };
+    if (y != null && y >= high) return { caution: "hati-hati", caution_basis: "Imbal hasil sangat tinggi — sering karena harga sedang jatuh, bukan karena dividennya makin baik. Bukan saran beli." };
+    if (official && (y == null || y < mid)) return { caution: "aman", caution_basis: "Jadwalnya sudah diumumkan resmi dan sahamnya cukup ramai. Bukan jaminan untung, bukan saran beli." };
+    if (official || (freq && freq >= 1 && (y == null || y < high))) {
+      if (y != null && y >= mid) return { caution: "cukup", caution_basis: "Imbal hasilnya agak tinggi. Cek dulu apakah harganya sedang turun. Bukan saran beli." };
+      return { caution: "cukup", caution_basis: "Datanya cukup jelas, tapi sebagian jadwal masih perkiraan. Bukan saran beli." };
+    }
+    return { caution: freqOf(s).caution || "cukup", caution_basis: freqOf(s).caution_basis || "Datanya terbatas. Cek pengumuman emiten dulu. Bukan saran beli." };
+  }
+  function isYieldTrap(s) {
+    const y = liveYield(s);
+    return y != null && y >= yieldHigh();
+  }
+  function yieldTrap(s) {
+    if (!isYieldTrap(s)) return "";
+    const y = liveYield(s);
+    return `<div class="yield-trap">Waspada jebakan imbal hasil: ${fmtNum(y, 1)}% terlihat tinggi, sering karena harga sedang jatuh — bukan berarti dividennya makin baik. Bukan saran beli.</div>`;
+  }
+  function starBtn(s) {
+    const on = isWatched(s.code);
+    return `<button type="button" class="star-btn${on ? " on" : ""}" data-toggle-watch="${escapeHtml(s.code)}" aria-pressed="${on}" aria-label="${on ? "Hapus dari watchlist" : "Masukkan ke watchlist"}">${on ? "★" : "☆"}</button>`;
+  }
+  function freqBadge(s) {
+    const n = freqOf(s).freq_per_year;
+    if (!n) return "";
+    const word = n === 1 ? "1 kali setahun" : `${n}x setahun`;
+    return `<span class="badge freq" title="${escapeHtml(freqOf(s).freq_basis || "")}">Bayar ${word}</span>`;
+  }
+  function cautionBadge(s) {
+    const c = cautionOf(s);
+    if (!c.caution) return "";
+    const lab = c.caution === "aman" ? "Aman" : c.caution === "hati-hati" ? "Hati-hati" : "Cukup";
+    const cls = c.caution === "aman" ? "aman" : c.caution === "hati-hati" ? "hati" : "cukup";
+    return `<span class="badge ${cls}" title="${escapeHtml(c.caution_basis || "")}">${lab}</span>`;
+  }
+  function yearLine(s) {
+    const dps = s.dps_ttm;
+    const y = liveYield(s);
+    if (dps == null && y == null) return "";
+    return `<div class="div-year">Setahun: <strong>${dps != null ? rp(dps, dps % 1 ? 2 : (M().cur === "USD" ? 2 : 0)) : "—"}</strong>/lembar${y != null ? ` · imbal hasil <strong>${fmtNum(y, 2)}%</strong>` : ""} ${tip("Total dividen 12 bulan terakhir dibanding harga sekarang (harga terbaru kalau ada). Sering bayar belum tentu lebih besar.")}</div>`;
+  }
+  function freqInfo() {
+    if (state.mkt === "id") {
+      return "Sering bagi dividen belum tentu lebih bagus. BBRI dan TLKM cuma 2 kali setahun, tapi jumlahnya besar. Yang penting total setahun dibanding harga saham (imbal hasil).";
+    }
+    return "Sering bagi dividen belum tentu lebih bagus. Yang penting total uang setahun dibanding harga saham (imbal hasil), bukan berapa kali dibayar.";
   }
   function divRow(s, modal) {
     const n = divNext(s);
     const months = (s.div?.pay_months || []).map((m) => MONTHS[m - 1]).join(", ");
+    const official = n ? (s.div.next_is_official ? `<span class="badge beli">Sudah diumumkan</span>` : `<span class="badge tunggu">Masih perkiraan</span>`) : "";
     return `<article class="card stock-card div-card" data-open="${s.code}">
       <div class="stock">
-        <div><div class="code">${escapeHtml(s.code)} ${badgeSignal(s.signal)} ${n ? (s.div.next_is_official ? `<span class="badge beli">jadwal resmi</span>` : `<span class="badge tunggu">perkiraan</span>`) : ""}</div></div>
-        <div class="right"><div class="price">${s.yield_ttm != null ? fmtNum(s.yield_ttm, 2) + "%" : "—"}</div><div class="qt-time">yield 12 bln</div></div>
+        <div><div class="code">${escapeHtml(s.code)} ${freqBadge(s)} ${cautionBadge(s)} ${official}</div></div>
+        ${starBtn(s)}
         <div class="name">${escapeHtml(s.name)}</div>
       </div>
       ${n ? `<div class="mt">${countdown(n)}</div>
-      <div class="dates4">
-        <div><span class="lbl">Beli paling lambat</span><b>${parseDay(n.cum?.date)}</b>${stBadge(n.cum)}</div>
-        <div><span class="lbl">Ex date</span><b>${parseDay(n.ex?.date)}</b>${stBadge(n.ex)}</div>
-        <div><span class="lbl">Recording</span><b>${parseDay(n.record?.date)}</b>${stBadge(n.record)}</div>
-        <div><span class="lbl">Cair</span><b>${parseDay(n.pay?.date)}</b>${stBadge(n.pay)}</div>
-      </div>
-      <div class="small mt">DPS ${n.dps != null ? (n.dps_currency && n.dps_currency !== M().cur ? n.dps_currency + " " + fmtNum(n.dps, 3) : rp(n.dps, n.dps % 1 ? 2 : undefined)) : "—"} · harga ${px(quoteOf(s).price)}${months ? ` · Biasanya cair: <strong>${months}</strong>` : ""}</div>` :
+      <div class="dates2">
+        <div><span class="lbl">Beli paling lambat ${tip("Hari terakhir kamu bisa beli supaya masih dapat dividen.")}</span><b>${parseDay(n.cum?.date)}</b></div>
+        <div><span class="lbl">Uang cair ${tip("Tanggal uang dividen masuk ke rekening sekuritas.")}</span><b>${parseDay(n.pay?.date)}</b></div>
+      </div>` :
       `<div class="small muted mt">Belum ada jadwal berikutnya.${months ? ` Biasanya cair: <strong>${months}</strong>.` : ""}</div>`}
+      ${yearLine(s)}
+      ${yieldTrap(s)}
       ${simLine(s, modal)}
     </article>`;
   }
   function divExplainer() {
-    const settle = state.mkt === "us" ? "T+1: beli paling lambat 1 hari bursa sebelum ex date (record = ex date)"
-      : state.mkt === "jp" ? "T+2 (権利付最終日): beli paling lambat 2 hari bursa sebelum recording; ex date = 1 hari bursa sebelum recording"
-      : "T+2: beli paling lambat di cum date; ex date = 1 hari bursa setelah cum; recording = 2 hari bursa setelah cum";
     return `<details class="card flat explain" ${state.divExplainOpen ? "open" : ""}>
-      <summary><strong>Cara dapat dividen (cum · ex · recording · cair)</strong></summary>
+      <summary><strong>Cara dapat dividen, dengan bahasa sederhana</strong></summary>
       <ol class="small">
-        <li><strong>Cum date</strong> = hari terakhir <strong>beli</strong>. Beli sebelum atau <em>pada</em> cum date (pasar reguler) → kamu berhak dapat dividen.</li>
-        <li><strong>Ex date</strong> = beli mulai hari ini <strong>tidak</strong> dapat dividen. Tapi kalau kamu sudah pegang sejak cum date, <strong>boleh jual mulai ex date</strong> dan tetap dapat dividen.</li>
-        <li><strong>Recording date</strong> = KSEI/biro mencatat siapa pemegang saham (hasil settlement ${state.mkt === "us" ? "T+1" : "T+2"}).</li>
-        <li><strong>Tanggal cair (payment)</strong> = dividen masuk ke RDN/rekening sekuritas, sudah dipotong pajak.</li>
+        <li><strong>Beli paling lambat</strong> = hari terakhir kamu bisa beli supaya masih dapat dividen. ${tip("Di pasar, ini disebut cum date.")}</li>
+        <li><strong>Uang cair</strong> = tanggal uang dividen masuk ke rekening sekuritas, sudah dipotong pajak. ${tip("Ini tanggal payment.")}</li>
+        <li><strong>Imbal hasil</strong> = total dividen setahun dibanding harga saham sekarang. ${tip("Bukan jaminan tahun depan sama. Yield tinggi bisa karena harga sedang jatuh.")}</li>
+        <li><strong>Aman / Cukup / Hati-hati</strong> = soal kejelasan jadwal dan risiko imbal hasil, <em>bukan</em> saran beli. ${tip("Hati-hati sering berarti imbal hasil sangat tinggi atau sahamnya sepi diperdagangkan.")}</li>
+        <li><strong>Jebakan imbal hasil</strong> = angka persen yang sangat tinggi sering muncul karena harga saham sedang jatuh, bukan karena dividennya makin besar.</li>
       </ol>
-      <p class="small muted">${settle}. Harga biasanya turun kira-kira sebesar dividen di ex date — dividen bukan uang gratis.</p>
-      <p class="small muted"><span class="badge beli">resmi</span> dari sumber resmi (${state.mkt === "id" ? "KSEI: API jadwal aksi korporasi + PDF pengumuman" : state.mkt === "us" ? "Nasdaq dividend calendar" : "belum ada sumber resmi gratis untuk Jepang"}). <span class="badge board">resmi*</span> dihitung dari tanggal resmi dengan aturan settlement. <span class="badge tunggu">perkiraan</span> dari pola tahun lalu — cek pengumuman emiten sebelum bertindak.</p>
+      <p class="small muted">Harga saham biasanya turun kira-kira sebesar dividen pada hari ex — dividen bukan uang gratis. Tekan tanda tanya (?) di kartu untuk penjelasan singkat.</p>
+      <p class="small muted"><span class="badge beli">Sudah diumumkan</span> dari sumber resmi (${state.mkt === "id" ? "KSEI" : state.mkt === "us" ? "Nasdaq" : "Jepang: ex-date Yahoo, tanggal cair masih perkiraan"}). <span class="badge tunggu">Masih perkiraan</span> dari pola tahun lalu — cek pengumuman emiten sebelum bertindak.</p>
     </details>`;
   }
 
   function dividendList() {
     return (state.market.stocks || [])
-      .filter((s) => s.yield_ttm != null && s.dps_ttm > 0)
-      .sort((a, b) => (b.yield_ttm || 0) - (a.yield_ttm || 0));
+      .filter((s) => liveYield(s) != null && s.dps_ttm > 0 && !String(s.code).endsWith("ECF"));
+  }
+  function seringList() {
+    return (state.market.stocks || [])
+      .filter((s) => !String(s.code).endsWith("ECF") && (s.dps_ttm || 0) > 0 && [3, 4].includes(freqOf(s).freq_per_year) && freqOf(s).freq_status !== "lama");
+  }
+  function pilihanList() {
+    const all = dividendList();
+    const floor = yieldFloor();
+    const good = all.filter((s) => isLiquid(s) && liveYield(s) >= floor);
+    return good.length ? good : all.filter((s) => isLiquid(s));
+  }
+  function sortDivList(list, sort) {
+    const arr = list.slice();
+    const rank = (s) => ({ aman: 0, cukup: 1, "hati-hati": 2 })[cautionOf(s).caution] ?? 3;
+    const bel = (s) => {
+      const d = divNext(s)?.cum?.date;
+      if (!d) return "9999-99-99";
+      if (daysBetween(todayMkt(), d) < 0) return "8888-" + d;
+      return d;
+    };
+    const key = sort || "yield";
+    arr.sort((a, b) => {
+      if (key === "beli") return bel(a).localeCompare(bel(b)) || (liveYield(b) || 0) - (liveYield(a) || 0);
+      if (key === "freq") return (freqOf(b).freq_per_year || 0) - (freqOf(a).freq_per_year || 0) || (liveYield(b) || 0) - (liveYield(a) || 0);
+      if (key === "aman") return rank(a) - rank(b) || (liveYield(b) || 0) - (liveYield(a) || 0);
+      return (liveYield(b) || 0) - (liveYield(a) || 0);
+    });
+    return arr;
+  }
+  function sortBar(defaultSort) {
+    const cur = state.divSort || defaultSort || "yield";
+    const opts = [["yield", "Imbal hasil"], ["beli", "Hari beli terdekat"], ["freq", "Sering bayar"], ["aman", "Aman dulu"]];
+    return `<div class="sort-row"><span class="lbl">Urutkan</span>${opts.map(([id, lab]) => `<button type="button" data-div-sort="${id}" aria-pressed="${cur === id}">${lab}</button>`).join("")}</div>`;
   }
 
   function renderDividen() {
     const modal = modalVal();
     const view = state.divView || "terdekat";
     const t = todayMkt();
-    const stocks = state.market.stocks || [];
+    const stocks = (state.market.stocks || []).filter((s) => !String(s.code).endsWith("ECF"));
     const payers = stocks.filter((s) => (s.dps_ttm || 0) > 0 || s.div?.next);
     const ds = state.market.dividend_schedule || {};
     let body = "";
@@ -1011,12 +1120,12 @@
       const est = upcoming.filter((s) => !s.div.next_is_official && daysBetween(t, divNext(s).cum.date) <= 120);
       const lim = state.divShowAll ? 400 : 25;
       body = `
-        <div class="sec-head"><h2>Jadwal dividen terdekat<span>Diurutkan dari cum date (hari terakhir beli) paling dekat</span></h2></div>
-        <h3 class="subh">Sudah diumumkan resmi (${fmtNum(off.length)})</h3>
-        ${off.length ? off.map((s) => divRow(s, modal)).join("") : `<div class="card empty">Belum ada pengumuman resmi dengan cum date ke depan${state.mkt === "jp" ? " (Jepang: belum ada sumber resmi gratis)" : ""}.</div>`}
-        ${waiting.length ? `<h3 class="subh">Cum sudah lewat, tinggal tunggu cair (${fmtNum(waiting.length)})</h3>${waiting.slice(0, lim).map((s) => divRow(s, modal)).join("")}` : ""}
+        <div class="sec-head"><h2>Yang sebentar lagi cair<span>Diurutkan dari hari terakhir beli yang paling dekat</span></h2></div>
+        <h3 class="subh">Sudah diumumkan (${fmtNum(off.length)})</h3>
+        ${off.length ? off.map((s) => divRow(s, modal)).join("") : `<div class="card empty">Belum ada pengumuman resmi dengan tanggal beli ke depan${state.mkt === "jp" ? " (Jepang: tanggal cair masih perkiraan)" : ""}.</div>`}
+        ${waiting.length ? `<h3 class="subh">Sudah lewat hari beli, tinggal tunggu uang cair (${fmtNum(waiting.length)})</h3>${waiting.slice(0, lim).map((s) => divRow(s, modal)).join("")}` : ""}
         <h3 class="subh">Perkiraan 4 bulan ke depan (${fmtNum(est.length)})</h3>
-        <p class="hint tight">Dari pola tahun lalu — tanggal & DPS bisa berubah atau batal.</p>
+        <p class="hint tight">Dari pola tahun lalu — tanggal &amp; jumlahnya masih bisa berubah atau batal.</p>
         ${est.slice(0, lim).map((s) => divRow(s, modal)).join("") || `<div class="card empty">Tidak ada.</div>`}
         ${est.length > lim ? `<button type="button" class="icon-btn" data-div-all="1">Tampilkan semua (${est.length})</button>` : ""}`;
     } else if (view === "kalender") {
@@ -1025,58 +1134,74 @@
       const list = payers.filter((s) => !mo || (s.div?.pay_months || []).includes(mo))
         .sort((a, b) => (b.yield_ttm || 0) - (a.yield_ttm || 0));
       body = `
-        <div class="sec-head"><h2>Kalender dividen<span>Bulan biasanya cair — dari riwayat pembayaran, perkiraan</span></h2></div>
+        <div class="sec-head"><h2>Cair di bulan mana<span>Bulan biasanya cair — dari riwayat, perkiraan</span></h2></div>
         <div class="month-grid">
           <button type="button" data-div-month="0" aria-pressed="${!mo}">Semua<small>${fmtNum(payers.length)}</small></button>
           ${MONTHS.map((m, i) => `<button type="button" data-div-month="${i + 1}" aria-pressed="${mo === i + 1}">${m}<small>${counts[i]}</small></button>`).join("")}
         </div>
-        <p class="hint tight">${mo ? `${fmtNum(list.length)} saham biasanya cair di bulan <strong>${MONTHS[mo - 1]}</strong>` : `${fmtNum(list.length)} saham pembagi dividen`} · urut yield tertinggi. Dasar: ${escapeHtml("tanggal bayar resmi 12 bln terakhir + pola ex-date ≥2 tahun")}.</p>
+        <p class="hint tight">${mo ? `${fmtNum(list.length)} saham biasanya cair di bulan <strong>${MONTHS[mo - 1]}</strong>` : `${fmtNum(list.length)} saham pembagi dividen`} · urut imbal hasil tertinggi.</p>
         ${list.slice(0, state.divShowAll ? 600 : 40).map((s) => divRow(s, modal)).join("")}
         ${list.length > 40 && !state.divShowAll ? `<button type="button" class="icon-btn" data-div-all="1">Tampilkan semua (${list.length})</button>` : ""}`;
-    } else {
-      const all = dividendList();
-      const good = all.filter((s) => s.yield_ttm >= 4 && isLiquid(s));
-      const show = (good.length ? good : all.filter((s) => isLiquid(s))).slice(0, state.divShowAll ? 400 : 30);
+    } else if (view === "sering") {
+      const sort = state.divSort || "freq";
+      const list = sortDivList(seringList(), sort);
+      const lim = state.divShowAll ? 600 : 30;
       body = `
-        <div class="sec-head"><h2>Yield tertinggi${good.length ? " (likuid ≥ 4%)" : ""}<span>Yield = DPS 12 bln terakhir ÷ harga sekarang · likuid ≥ ${escapeHtml(state.market.min_value_label || "Rp2 miliar")}/hari</span></h2></div>
-        ${show.map((s) => divRow(s, modal)).join("")}
-        <p class="small faint">Yield tinggi bisa karena harga sedang jatuh atau ada dividen spesial. Cek riwayat di halaman saham.</p>`;
+        <div class="sec-head" id="div-sering"><h2>Bayar 3–4x setahun<span>${fmtNum(list.length)} saham · dihitung dari pola ex-date, bukan jumlah mentah 365 hari</span></h2></div>
+        <div class="div-info">${freqInfo()} ${tip("Contoh: POWR bayar tiap November. Kalau dihitung 25 Nov 2025 sampai 25 Nov 2026, November terhitung dua kali padahal itu dividen tahunan yang sama.")}</div>
+        ${sortBar("freq")}
+        ${list.length ? list.slice(0, lim).map((s) => divRow(s, modal)).join("") : `<div class="card empty">Belum ada saham yang terhitung rutin 3–4 kali setahun di pasar ini.</div>`}
+        ${list.length > lim ? `<button type="button" class="icon-btn" data-div-all="1">Tampilkan semua (${list.length})</button>` : ""}`;
+    } else {
+      const sort = state.divSort || "aman";
+      const list = sortDivList(pilihanList(), sort);
+      const lim = state.divShowAll ? 400 : 30;
+      const traps = list.filter(isYieldTrap).length;
+      const floor = yieldFloor();
+      body = `
+        <div class="sec-head" id="div-pilihan"><h2>Dividen Pilihan<span>Saham ramai diperdagangkan, imbal hasil ≥ ${fmtNum(floor, 1)}% · ramai ≥ ${escapeHtml(state.market.min_value_label || "Rp2 miliar")}/hari · bukan saran beli</span></h2></div>
+        <div class="div-info">Daftar pembanding, bukan rekomendasi. Lihat badge Aman / Cukup / Hati-hati, tanggal beli, dan kapan uang cair. Imbal hasil sangat tinggi bisa jadi jebakan karena harga sedang jatuh.</div>
+        ${sortBar("aman")}
+        ${traps ? `<p class="yield-trap">${fmtNum(traps)} saham di daftar ini imbal hasilnya sangat tinggi — baca peringatan di kartunya.</p>` : ""}
+        ${list.length ? list.slice(0, lim).map((s) => divRow(s, modal)).join("") : `<div class="card empty">Belum ada yang lolos saringan.</div>`}
+        ${list.length > lim ? `<button type="button" class="icon-btn" data-div-all="1">Tampilkan semua (${list.length})</button>` : ""}`;
     }
     const c = calcResult();
     const codes = stocks.filter((s) => (s.dps_ttm || 0) > 0).map((s) => `<option value="${s.code}">${escapeHtml(s.name)}</option>`).join("");
     return `
-      <div class="sec-head"><h2>Dividen<span>${fmtNum(payers.length)} saham bayar dividen · jadwal resmi ${fmtNum(ds.next_official || 0)} · perkiraan ${fmtNum(ds.next_estimated || 0)}${ds.updated_utc ? ` · cek sumber ${parseDateTimeWib(ds.updated_utc)}` : ""}</span></h2></div>
+      <div class="sec-head"><h2>Dividen<span>${fmtNum(payers.length)} saham bayar dividen · sudah diumumkan ${fmtNum(ds.next_official || 0)} · perkiraan ${fmtNum(ds.next_estimated || 0)}${ds.updated_utc ? ` · cek sumber ${parseDateTimeWib(ds.updated_utc)}` : ""}</span></h2></div>
       ${divExplainer()}
       <div class="card modal-card">
-        <label class="modal-in">Modal simulasi (${curSym()})<input id="div-modal" type="number" min="0" step="${state.mkt === "us" ? 10 : 1000}" value="${escapeHtml(String(modal))}" /></label>
-        <p class="small faint">Dipakai di tiap baris: modal → ${state.mkt === "us" ? "jumlah saham" : state.mkt === "jp" ? "unit (100 lembar)" : "lot (100 lembar)"} dibulatkan ke bawah → dividen bersih (${taxLabel(false)}). Berdasar pembayaran 12 bulan terakhir, <strong>bukan jaminan</strong>.</p>
+        <label class="modal-in">Modal yang dihitung (${curSym()})${tip("Dipakai di setiap kartu: kamu beli seharga ini, lalu kelihatan kira-kira dapat berapa setahun.")}<input id="div-modal" type="number" min="0" step="${state.mkt === "us" ? 10 : 1000}" value="${escapeHtml(String(modal))}" /></label>
+        <p class="small faint">Di tiap kartu: modal → ${state.mkt === "us" ? "jumlah saham" : state.mkt === "jp" ? "unit (100 lembar)" : "lot (100 lembar)"} dibulatkan ke bawah → uang bersih yang diterima (${taxLabel(false)}). Dari pembayaran 12 bulan terakhir, <strong>bukan jaminan</strong>.</p>
       </div>
       <div class="filters">
-        ${[["terdekat", "Jadwal terdekat"], ["kalender", "Kalender Jan–Des"], ["yield", "Yield tertinggi"]].map(([id, lab]) => `<button type="button" data-div-view="${id}" aria-pressed="${view === id}">${lab}</button>`).join("")}
+        ${[["terdekat", "Sebentar lagi cair"], ["kalender", "Cair di bulan…"], ["pilihan", "Dividen Pilihan"], ["sering", "Bayar 3–4x setahun"]].map(([id, lab]) => `<button type="button" data-div-view="${id}" aria-pressed="${view === id || (id === "pilihan" && view === "yield")}">${lab}</button>`).join("")}
       </div>
+      ${view === "terdekat" || view === "kalender" ? `<div class="div-info">${freqInfo()}</div>` : ""}
       ${body}
 
       <div class="card" id="kalkulator">
-        <h3>Kalkulator dividen per saham</h3>
+        <h3>Dapat berapa kalau beli ${modalWord(modalVal())}?</h3>
         <div class="form">
-          <label>Kode<input id="calc-code" list="calc-codes" value="${escapeHtml(state.calc.code)}" placeholder="${state.mkt === "us" ? "Contoh: KO" : state.mkt === "jp" ? "Contoh: 7203" : "Contoh: BBCA"}" autocomplete="off" /><datalist id="calc-codes">${codes}</datalist></label>
+          <label>Kode saham<input id="calc-code" list="calc-codes" value="${escapeHtml(state.calc.code)}" placeholder="${state.mkt === "us" ? "Contoh: KO" : state.mkt === "jp" ? "Contoh: 7203" : "Contoh: BBCA"}" autocomplete="off" /><datalist id="calc-codes">${codes}</datalist></label>
           <label>Modal (${curSym()})<input id="calc-modal" type="number" min="0" step="${state.mkt === "us" ? 10 : 1000}" value="${escapeHtml(state.calc.modal === "" || state.calc.modal == null ? String(modal) : state.calc.modal)}" /></label>
           <label>Harga per lembar (kosong = harga terbaru)<input id="calc-price" type="number" min="0" step="any" value="${escapeHtml(state.calc.price)}" placeholder="${c.priceHint || ""}" /></label>
           <label>Dividen per lembar per pembayaran (kosong = otomatis)<input id="calc-dps" type="number" min="0" step="any" value="${escapeHtml(state.calc.dps)}" placeholder="${c.dpsHint || ""}" /></label>
           <label class="toggle" ${state.mkt !== "id" ? "hidden" : ""}><input id="calc-reinvest" type="checkbox" ${state.calc.reinvest ? "checked" : ""} /> Saya reinvest sesuai aturan (pajak 0%)</label>
         </div>
-        ${c.s ? `<div class="kv three mt">
-          <div class="cell"><span class="lbl">${state.mkt === "us" ? "Jumlah saham" : state.mkt === "jp" ? "Unit (100 lbr)" : "Lot (100 lbr)"}</span><span class="val">${fmtNum(c.lots)}</span></div>
-          <div class="cell"><span class="lbl">Biaya beli</span><span class="val">${rp(c.cost)}</span></div>
-          <div class="cell"><span class="lbl">Sisa modal</span><span class="val">${rp(c.sisa)}</span></div>
+        ${c.s ? `
+        <div class="kv three mt">
+          <div class="cell"><span class="lbl">${state.mkt === "us" ? "Jumlah saham" : state.mkt === "jp" ? "Unit" : "Lot"}</span><span class="val">${lotWord(c.lots)}</span></div>
+          <div class="cell"><span class="lbl">Uang terpakai / sisa</span><span class="val">${rp(c.cost)} / ${rp(c.sisa)}</span></div>
           <div class="cell"><span class="lbl">Dividen kotor / bayar</span><span class="val">${c.grossPer == null ? "—" : rp(c.grossPer)}</span></div>
           <div class="cell"><span class="lbl">${escapeHtml(taxLabel(c.reinvest))}</span><span class="val">${c.taxPer == null ? "—" : rp(c.taxPer)}</span></div>
           <div class="cell"><span class="lbl">Bersih diterima / bayar</span><span class="val">${c.netPer == null ? "—" : rp(c.netPer)}</span></div>
           <div class="cell"><span class="lbl">Total 12 bln kotor / bersih</span><span class="val">${rp(c.grossYear)} / ${rp(c.netYear)}</span></div>
-          <div class="cell"><span class="lbl">Yield kotor / bersih</span><span class="val">${fmtNum(c.yieldGross, 2)}% / ${fmtNum(c.yieldNet, 2)}%</span></div>
+          <div class="cell"><span class="lbl">Imbal hasil kotor / bersih</span><span class="val">${fmtNum(c.yieldGross, 2)}% / ${fmtNum(c.yieldNet, 2)}%</span></div>
           <div class="cell"><span class="lbl">Lembar</span><span class="val">${fmtNum(c.shares)}</span></div>
         </div>
-        <p class="small muted">DPS per pembayaran: ${escapeHtml(c.dpsBasis || "—")}. Total 12 bulan = DPS 12 bln terakhir (${fmtNum(c.s.dps_ttm, 2)}) × lembar. ${c.lots ? "" : `Modal belum cukup 1 ${state.mkt === "us" ? "saham" : "lot"} (butuh ${rp(c.needOneLot)}).`}</p>` : `<p class="muted small mt">Pilih kode saham untuk menghitung.</p>`}
+        <p class="small muted">Dividen per pembayaran: ${escapeHtml(c.dpsBasis || "—")}. Total 12 bulan = dividen 12 bln terakhir (${fmtNum(c.s.dps_ttm, 2)}) × lembar. ${c.lots ? "" : `Modal belum cukup 1 ${state.mkt === "us" ? "saham" : "lot"} (butuh ${rp(c.needOneLot)}).`}</p>` : `<p class="muted small mt">Pilih kode saham untuk menghitung.</p>`}
         <p class="small muted" ${state.mkt !== "id" ? "" : "hidden"}>Asumsi pajak: residen Jepang, rekening biasa (bukan NISA). Saham AS: dipotong 10% di AS lalu 20,315% di Jepang (bisa klaim kredit pajak luar negeri). Perkiraan, bukan nasihat pajak.</p>
         <p class="small muted" ${state.mkt !== "id" ? "hidden" : ""}><strong>Pajak:</strong> dividen dalam negeri untuk WP orang pribadi bebas PPh jika diinvestasikan kembali di Indonesia sesuai syarat (UU HPP jo. PMK-18/2021); kalau tidak, PPh final 10%. Ringkasan, bukan nasihat pajak.</p>
       </div>
@@ -1282,6 +1407,16 @@
   });
 
   appEl.addEventListener("click", (e) => {
+    if (e.target.closest("details.tip, details.more-dates")) return;
+    const tw = e.target.closest("[data-toggle-watch]");
+    if (tw) {
+      const c = tw.dataset.toggleWatch;
+      const key = wk(c);
+      if (state.watch.has(key)) state.watch.delete(key); else state.watch.add(key);
+      saveWatch();
+      render();
+      return;
+    }
     const open = e.target.closest("[data-open]");
     if (open) { go({ tab: "saham", selected: open.dataset.open, watchOnly: false }); return; }
     const back = e.target.closest("[data-back]");
@@ -1307,15 +1442,6 @@
     if (met) { go({ tab: "metode", metodeId: met.dataset.metode }); return; }
     const qz = e.target.closest("[data-go-quiz]");
     if (qz) { go({ tab: "belajar", lessonId: "kuis" }); return; }
-    const tw = e.target.closest("[data-toggle-watch]");
-    if (tw) {
-      const c = tw.dataset.toggleWatch;
-      const key = wk(c);
-      if (state.watch.has(key)) state.watch.delete(key); else state.watch.add(key);
-      saveWatch();
-      render();
-      return;
-    }
     const cf = e.target.closest("[data-calc-from]");
     if (cf) {
       state.calc.code = cf.dataset.calcFrom;
@@ -1326,7 +1452,15 @@
       return;
     }
     const dvv = e.target.closest("[data-div-view]");
-    if (dvv) { state.divView = dvv.dataset.divView; state.divShowAll = false; render(); return; }
+    if (dvv) {
+      state.divView = dvv.dataset.divView;
+      state.divShowAll = false;
+      state.divSort = state.divView === "sering" ? "freq" : state.divView === "pilihan" || state.divView === "yield" ? "aman" : "yield";
+      render();
+      return;
+    }
+    const dso = e.target.closest("[data-div-sort]");
+    if (dso) { state.divSort = dso.dataset.divSort; render(); return; }
     const dmo = e.target.closest("[data-div-month]");
     if (dmo) { state.divMonth = Number(dmo.dataset.divMonth); state.divShowAll = false; render(); return; }
     const dall = e.target.closest("[data-div-all]");

@@ -1676,19 +1676,28 @@ def run_full(mid: str, force: bool) -> None:
         for e in (hist.get("events") or {}).values():
             by_code.setdefault(e["code"], []).append(e)
         n_off = n_est = 0
+        freq_n = {3: 0, 4: 0}
         for s in stocks:
+            if str(s.get("code") or "").endswith("ECF"):
+                continue
             ch = charts.get(s["code"]) or {}
             sch = dv.build_schedule(mid, s["code"], ch.get("divs") or [], by_code.get(s["code"], []), s.get("price"), today_m, holidays)
+            sch.update(dv.caution_level(mid, s.get("yield_ttm"), s.get("value20"), mkt["min_value"],
+                                        bool(sch.get("next_is_official")), s.get("board"), sch.get("freq_per_year")))
             s["div"] = sch
             if sch["next"]:
                 if sch["next_is_official"]:
                     n_off += 1
                 else:
                     n_est += 1
+            f = sch.get("freq_per_year")
+            if f in freq_n:
+                freq_n[f] += 1
         div_meta = {"source": hist.get("source"), "ok": hist.get("ok"), "fail": hist.get("fail"),
                     "history_events": len(hist.get("events") or {}), "updated_utc": hist.get("updated"),
                     "next_official": n_off, "next_estimated": n_est,
                     "payers_12m": sum(1 for s in stocks if (s.get("dps_ttm") or 0) > 0),
+                    "freq_3x": freq_n[3], "freq_4x": freq_n[4],
                     "today": today_m.isoformat()}
         print(f"[{mid}] jadwal dividen: resmi {n_off}, perkiraan {n_est}, sumber {div_meta['source']}", flush=True)
     except Exception as e:  # jangan gagalkan rebuild karena jadwal dividen

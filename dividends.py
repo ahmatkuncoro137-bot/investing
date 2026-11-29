@@ -228,7 +228,7 @@ def fetch_nasdaq_range(start: dt.date, end: dt.date, symbols: set[str], workers:
                 exd = _us_date(r.get("dividend_Ex_Date"))
                 if not exd:
                     continue
-                out[f"{sym}|{exd.isoformat()}"] = {
+                ev = {
                     "code": sym,
                     "ex": exd.isoformat(),
                     "record": (_us_date(r.get("record_Date")) or exd).isoformat(),
@@ -237,6 +237,10 @@ def fetch_nasdaq_range(start: dt.date, end: dt.date, symbols: set[str], workers:
                     "dps": r.get("dividend_Rate"),
                     "dps_currency": "USD",
                 }
+                freq_raw = r.get("dividend_Payment_Frequency") or r.get("payment_Frequency") or r.get("frequency") or r.get("dividend_frequency")
+                if freq_raw:
+                    ev["frequency"] = str(freq_raw).strip()
+                out[f"{sym}|{exd.isoformat()}"] = ev
     return out, ok, fail
 
 
@@ -454,7 +458,7 @@ def build_schedule(market: str, code: str, yahoo_divs: list[dict], hist_events: 
         usual = sorted(yh)
     basis_months = ("tanggal bayar resmi 12 bln terakhir" if off_months else "") + \
         (" + " if off_months and yh_months else "") + ("pola ex-date Yahoo ≥2 tahun" if yh_months else "")
-    return {
+    out = {
         "next": nxt or est,
         "next_is_official": nxt is not None,
         "last": last,
@@ -464,6 +468,13 @@ def build_schedule(market: str, code: str, yahoo_divs: list[dict], hist_events: 
         "pay_months": usual,
         "pay_months_basis": (basis_months or "ex-date Yahoo terakhir") + " — perkiraan, bukan janji",
     }
+    nas_freq = None
+    for e in reversed(hist_events):
+        if e.get("frequency"):
+            nas_freq = e["frequency"]
+            break
+    out.update(compute_frequency(market, yahoo_divs, hist_events, today, nasdaq_freq=nas_freq))
+    return out
 
 
 def _plus_year(d: dt.date | None) -> dt.date | None:
@@ -473,3 +484,276 @@ def _plus_year(d: dt.date | None) -> dt.date | None:
         return d.replace(year=d.year + 1)
     except ValueError:
         return d.replace(year=d.year + 1, day=28)
+
+
+
+# ---------------------------------------------------------------- frekuensi pembayaran (jujur)
+# Jangan menghitung mentah "berapa kali di 365 hari terakhir": pembayaran Nov 2025
+# dan Nov 2026 akan terlihat 2x padahal itu dividen tahunan yang sama.
+NASDAQ_FREQ = {
+    "monthly": 12, "month": 12, "m": 12, "mo": 12,
+    "quarterly": 4, "quarter": 4, "q": 4, "qtr": 4,
+    "semi-annual": 2, "semiannual": 2, "semi-annually": 2, "semiannually": 2,
+    "bi-annual": 2, "biannual": 2, "semi": 2, "s/a": 2,
+    "annual": 1, "annually": 1, "yearly": 1, "year": 1, "a": 1,
+}
+
+
+def _same_dps(a, b) -> bool:
+    return a is not None and b is not None and abs(a - b) / max(abs(b), 1e-9) < 0.03
+
+
+def _merge_ex_dates(events: list[tuple[dt.date | None, float | None]], days: int = 14) -> list[dt.date]:
+    """Gabung ex/record yang berdekatan (event yang sama).
+
+    Kalau DPS-nya sama, boleh gabung sampai 45 hari — tapi HANYA kalau itu event
+    terisolasi (koreksi tanggal). Jangan gabung dividen bulanan yang DPS-nya sama.
+    """
+    ev = sorted((d, p) for d, p in events if d)
+    # 1) selalu gabung ≤14 hari
+    first: list[list] = []
+    for d, p in ev:
+        if first and (d - first[-1][0]).days <= days:
+            continue
+        first.append([d, p])
+    # 2) deteksi pola bulanan: banyak pasangan 15–45 hari DPS sama
+    close_same = 0
+    for i in range(1, len(first)):
+        gap = (first[i][0] - first[i - 1][0]).days
+        if 15 <= gap <= 45 and _same_dps(first[i][1], first[i - 1][1]):
+            close_same += 1
+    if close_same >= 3:
+        return [d for d, _ in first]
+    out: list[list] = []
+    for d, p in first:
+        if out and (d - out[-1][0]).days <= 45 and _same_dps(p, out[-1][1]):
+            continue
+        out.append([d, p])
+    return [d for d, _ in out]
+
+
+def _gap_to_n(med: float | None) -> int | None:
+    if med is None:
+        return None
+    if med <= 40:
+        return 12
+    if med <= 75:
+        return 6
+    if med <= 105:
+        return 4
+    if med <= 150:
+        return 3
+    if med <= 270:
+        return 2
+    return 1
+
+
+def _typical_gap(gaps: list[int]) -> tuple[float | None, bool]:
+    """Median jarak, plus apakah jaraknya cukup rapi (rutin)."""
+    gaps = [g for g in gaps if 20 <= g <= 450]
+    if not gaps:
+        return None, False
+    med = statistics.median(gaps)
+    tight = [g for g in gaps if 0.65 * med <= g <= 1.4 * med]
+    regular = len(tight) >= 3 or (len(tight) >= 2 and len(tight) >= len(gaps) - 1)
+    return (statistics.median(tight) if tight else med), regular
+
+
+def _window_slots(window: list[dt.date]) -> int:
+    """Jumlah pembayaran dalam 1 tahun. Gabung slot tahunan yang sama:
+    Nov 2025 + Nov/Des 2026, atau Jun 2025 + Apr 2026 (geser ±2 bulan, ~1 tahun).
+    May+Jun di tahun yang sama tetap dihitung 2 kali."""
+    if not window:
+        return 0
+    used = [False] * len(window)
+    slots = 0
+    for i, d in enumerate(window):
+        if used[i]:
+            continue
+        used[i] = True
+        slots += 1
+        for j in range(i + 1, len(window)):
+            if used[j]:
+                continue
+            e = window[j]
+            if d.year == e.year:
+                continue
+            adj = abs(d.month - e.month) <= 1 or {d.month, e.month} == {1, 12}
+            same_season = 300 <= (e - d).days <= 400
+            if adj or same_season:
+                used[j] = True
+    return slots
+
+
+def _dps_num(v):
+    try:
+        if v is None or v == "":
+            return None
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def _ex_dates(yahoo_divs: list[dict], hist_events: list[dict]) -> list[dt.date]:
+    """Satu tanggal per peristiwa: ex atau recording, BUKAN tanggal cair (bisa bulan lain)."""
+    ev: list[tuple[dt.date | None, float | None]] = []
+    for e in hist_events or []:
+        ev.append((d_(e.get("ex") or e.get("pdf_ex") or e.get("record")), _dps_num(e.get("dps"))))
+    for d in yahoo_divs or []:
+        ev.append((d_(d.get("ex")), _dps_num(d.get("dps"))))
+    return _merge_ex_dates(ev)
+
+
+def _parse_nasdaq_freq(raw) -> int | None:
+    if not raw:
+        return None
+    s = str(raw).strip().lower().replace("_", "-").replace(" ", "-")
+    if s in NASDAQ_FREQ:
+        return NASDAQ_FREQ[s]
+    for k, n in NASDAQ_FREQ.items():
+        if k in s:
+            return n
+    try:
+        n = int(float(s))
+        if n in (1, 2, 3, 4, 6, 12):
+            return n
+    except ValueError:
+        return None
+    return None
+
+
+def compute_frequency(market: str, yahoo_divs: list[dict], hist_events: list[dict],
+                      today: dt.date, nasdaq_freq=None) -> dict:
+    """Frekuensi jujur (1/2/3/4/6/12 kali setahun) dari pola ex-date / field Nasdaq."""
+    empty = {"freq_per_year": None, "freq_label": None, "freq_basis": None,
+             "freq_status": None, "freq_source": None}
+    nas = _parse_nasdaq_freq(nasdaq_freq)
+    dates = _ex_dates(yahoo_divs, hist_events)
+    if nas:
+        src = "Nasdaq dividend frequency"
+        return {"freq_per_year": nas, "freq_label": f"{nas}x/thn",
+                "freq_basis": f"field frekuensi Nasdaq ({nasdaq_freq})",
+                "freq_status": "resmi", "freq_source": src}
+
+    if not dates:
+        return empty
+
+    near = [d for d in dates if d <= today + dt.timedelta(days=90) and (today - d).days <= 3 * 366]
+    if not near:
+        near = dates[-8:]
+    past = [d for d in near if d <= today]
+    if not past and not near:
+        return empty
+    L = max(past) if past else max(near)
+    upcoming = [d for d in near if today < d <= today + dt.timedelta(days=90)]
+    if upcoming:
+        L = max(L, max(upcoming))
+    start = L - dt.timedelta(days=365)
+    window = [d for d in near if start < d <= L]
+    n_year = _window_slots(window)
+
+    # jarak: semua, dan yang di 18 bln terakhir (supaya naik/turun frekuensi kebaca)
+    gaps_all = [(b - a).days for a, b in zip(near, near[1:])]
+    recent_seq = [d for d in near if (L - d).days <= 550]
+    gaps_recent = [(b - a).days for a, b in zip(recent_seq, recent_seq[1:])]
+    med_all, reg_all = _typical_gap(gaps_all)
+    med_rec, reg_rec = _typical_gap(gaps_recent if len(gaps_recent) >= 2 else gaps_all)
+    gap_all = _gap_to_n(med_all)
+    gap_rec = _gap_to_n(med_rec)
+
+    n = n_year or None
+    med_used = med_rec or med_all
+    year_why = (
+        f"jumlah periode ex-date dalam 12 bulan sampai {L.isoformat()} "
+        "(pembayaran tahun lalu di periode yang sama tidak dihitung dua kali)"
+    )
+    why = year_why
+
+    def _true_quarterly(gaps: list[int], n_yr: int) -> bool:
+        shorts = [g for g in gaps if 70 <= g <= 120]
+        longs = [g for g in gaps if g > 150]
+        if n_yr >= 4 and (reg_all and gap_all == 4):
+            return True
+        # kuartalan di tengah siklus: banyak jarak ~90 hari, paling banyak 1 jarak panjang (kuartal yang belum)
+        return n_yr == 3 and len(shorts) >= 3 and len(longs) <= 1
+
+    # bulanan / 6x hanya kalau jumlah di jendela juga tinggi (SMSM 4x jangan naik jadi 6x)
+    if reg_all and gap_all == 12 and n_year >= 6:
+        n = 12
+        why = f"jarak antar ex-date rutin ±{int(med_all)} hari ≈ 12x/thn"
+    elif reg_all and gap_all == 6 and n_year >= 5:
+        n = 6
+        why = f"jarak antar ex-date rutin ±{int(med_all)} hari ≈ 6x/thn"
+    elif reg_all and gap_all == 4 and _true_quarterly(gaps_all, n_year):
+        n = 4
+        why = f"jarak antar ex-date rutin ±{int(med_all)} hari ≈ 4x/thn"
+    elif n_year:
+        n = n_year
+        why = year_why
+    elif gap_rec:
+        n = gap_rec
+        why = f"jarak antar ex-date ±{int(med_used or 0)} hari ≈ {n}x/thn"
+
+    if n is None:
+        return empty
+    if n not in (1, 2, 3, 4, 6, 12):
+        if n >= 10:
+            n = 12
+        elif n >= 5:
+            n = 6 if (gap_rec or gap_all or 0) >= 6 else 4
+        elif n < 1:
+            n = 1
+
+    stale = (today - L).days > 540
+    if market == "jp":
+        src = "ex-date Yahoo (nyata); tanggal cair tetap perkiraan"
+        status = "perkiraan" if stale else "resmi*"
+    elif any((hist_events or [])):
+        src = "KSEI" if market == "id" else "Nasdaq/Yahoo"
+        status = "dihitung"
+    else:
+        src = "ex-date Yahoo"
+        status = "dihitung"
+    if stale:
+        why += " — pembayaran terakhir lebih dari 18 bulan lalu"
+        status = "lama"
+
+    return {
+        "freq_per_year": int(n),
+        "freq_label": f"{int(n)}x/thn",
+        "freq_basis": why + f" · sumber {src}",
+        "freq_status": status,
+        "freq_source": src,
+    }
+
+
+def caution_level(market: str, yield_ttm: float | None, value20: float | None,
+                  min_value: float | None, official: bool, board: str | None,
+                  freq_per_year: int | None) -> dict:
+    """Label awas untuk pemula — soal kejelasan jadwal & yield, BUKAN saran beli."""
+    liquid = (value20 or 0) >= (min_value or 0) and not str(board or "").lower().startswith("pemantauan")
+    y = yield_ttm if yield_ttm is not None else 0.0
+    high = {"id": 12.0, "us": 8.0, "jp": 5.0}.get(market, 12.0)
+    mid = {"id": 8.0, "us": 5.0, "jp": 3.5}.get(market, 8.0)
+    if not liquid:
+        return {"caution": "hati-hati", "caution_basis": "Sahamnya sepi diperdagangkan, data bisa menipu. Bukan saran beli."}
+    if y >= high:
+        return {"caution": "hati-hati", "caution_basis": "Imbal hasil sangat tinggi — sering karena harga sedang jatuh, bukan karena dividennya makin baik. Bukan saran beli."}
+    if official and y < mid:
+        return {"caution": "aman", "caution_basis": "Jadwalnya sudah diumumkan resmi dan sahamnya cukup ramai. Bukan jaminan untung, bukan saran beli."}
+    if official or (freq_per_year and freq_per_year >= 1 and y < high):
+        if y >= mid:
+            return {"caution": "cukup", "caution_basis": "Imbal hasilnya agak tinggi. Cek dulu apakah harganya sedang turun. Bukan saran beli."}
+        return {"caution": "cukup", "caution_basis": "Datanya cukup jelas, tapi sebagian jadwal masih perkiraan. Bukan saran beli."}
+    return {"caution": "cukup", "caution_basis": "Datanya terbatas. Cek pengumuman emiten dulu. Bukan saran beli."}
+
+
+def enrich_stock_div(s: dict, market: str, today: dt.date, min_value: float | None) -> None:
+    """Lengkapi s['div'] dengan frekuensi + label awas. Aman dipanggil berulang."""
+    div = s.get("div") or {}
+    if not div.get("freq_per_year"):
+        nas = None
+        div.update(compute_frequency(market, s.get("divs") or [], [], today, nasdaq_freq=nas))
+    div.update(caution_level(market, s.get("yield_ttm"), s.get("value20"), min_value,
+                             bool(div.get("next_is_official")), s.get("board"), div.get("freq_per_year")))
+    s["div"] = div

@@ -374,3 +374,75 @@ details.explain summary { cursor: pointer; }
 details.explain ol { padding-left: 18px; margin: 8px 0; }
 details.explain li { margin-bottom: 4px; }
 .card a { color: var(--accent-2); }
+
+.badge.aman { background: rgba(61,214,140,.18); color: var(--up); border-color: rgba(61,214,140,.45); }
+.badge.cukup { background: rgba(245,193,108,.16); color: #f5c16c; border-color: rgba(245,193,108,.4); }
+.badge.hati { background: rgba(240,113,120,.16); color: #f5a0a4; border-color: rgba(240,113,120,.4); }
+.badge.freq { background: rgba(147,197,253,.14); color: var(--accent-2); border-color: rgba(147,197,253,.4); }
+.dates2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.dates2 > div { padding: 10px 12px; border-radius: 14px; background: rgba(255,255,255,.04); border: 1px solid var(--line-dim); min-width: 0; }
+.dates2 .lbl { font-size: 12px; color: var(--muted); text-transform: none; letter-spacing: 0; font-weight: 600; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.dates2 b { font-size: 18px; font-weight: 800; letter-spacing: -.02em; display: block; margin-top: 4px; line-height: 1.2; }
+.div-year { margin-top: 8px; font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.div-info { margin: 0 0 12px; padding: 10px 12px; border-radius: 12px; background: rgba(245,193,108,.08); border: 1px solid rgba(245,193,108,.28); font-size: 13px; line-height: 1.45; color: var(--text); }
+.div-info details.tip { margin-left: 4px; }
+details.tip { display: inline; position: relative; }
+details.tip > summary { list-style: none; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--line); background: rgba(255,255,255,.06); color: var(--accent-2); font-size: 11px; font-weight: 800; cursor: pointer; line-height: 1; padding: 0; }
+details.tip > summary::-webkit-details-marker, details.tip > summary::marker { display: none; content: ""; }
+details.tip[open] > span {
+  position: absolute; z-index: 8; left: 0; top: 22px; width: min(260px, 72vw);
+  background: #12203a; border: 1px solid var(--line); padding: 8px 10px; border-radius: 10px;
+  box-shadow: var(--shadow); font-size: 12.5px; color: var(--text); font-weight: 500; line-height: 1.4;
+}
+details.more-dates { margin-top: 8px; }
+details.more-dates > summary { cursor: pointer; color: var(--accent-2); }
+.star-btn {
+  appearance: none; border: 0; background: transparent; color: var(--faint);
+  font-size: 22px; line-height: 1; cursor: pointer; padding: 0 2px 0 8px;
+  justify-self: end; align-self: start;
+}
+.star-btn.on { color: #f5c16c; }
+.yield-trap {
+  margin: 6px 0 0; padding: 6px 9px; border-radius: 10px;
+  background: rgba(240,113,120,.1); border: 1px solid rgba(240,113,120,.35);
+  font-size: 12px; color: #f5a0a4; line-height: 1.35;
+  overflow: visible;
+}
+.div-card {
+  overflow: visible;
+  padding: 10px 12px;
+}
+.div-card .mt { margin-top: 6px; }
+.div-card .div-year { margin-top: 4px; }
+.div-card .sim {
+  margin-top: 6px;
+  padding: 6px 8px;
+  overflow: visible;
+  overflow-wrap: break-word;
+  word-break: break-word;
+  height: auto;
+  font-size: 12.5px;
+  line-height: 1.3;
+}
+.div-card .yield-trap { padding: 5px 8px; font-size: 11.5px; line-height: 1.3; }
+.div-info { margin-bottom: 8px; padding: 8px 10px; }
+.sort-row { margin-bottom: 8px; }
+#div-sering, #div-pilihan { margin: 2px 0 6px; }
+#div-sering h2 span, #div-pilihan h2 span { font-size: 11px; line-height: 1.3; }
+.div-card .dates2 { margin-top: 6px; gap: 6px; }
+.div-card .dates2 > div { padding: 6px 8px; }
+.div-card .dates2 b { font-size: 16px; margin-top: 2px; }
+.filters { margin-bottom: 8px; }
+.stamp { padding: 4px 0 6px; }
+.sort-row {
+  display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+  margin: 0 0 12px;
+}
+.sort-row > .lbl { font-size: 12px; color: var(--muted); font-weight: 600; margin-right: 2px; }
+.sort-row button {
+  appearance: none; border: 1px solid var(--line-dim); background: rgba(10,18,34,.7);
+  color: var(--text); border-radius: 999px; padding: 6px 10px;
+  font: 600 12px/1.1 var(--sans); cursor: pointer;
+}
+.sort-row button[aria-pressed="true"] { background: rgba(59,130,246,.3); border-color: var(--accent); }
+
