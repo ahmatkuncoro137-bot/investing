@@ -1,0 +1,129 @@
+{
+  "range": "5y",
+  "interval": "1d",
+  "aturan": {
+    "A_vol_spike": "Volume ≥ 1,8× rata-rata 20 hari, nilai transaksi 20 hari ≥ Rp2 miliar",
+    "B_breakout_vol": "Tutup ≥ highest 20 hari + volume ≥ 1,5× + nilai 20 hari ≥ Rp2 miliar",
+    "C_screener": "Sinyal 'potensi naik kuat' di app: volume ≥ 1,8× dan (breakout 20 hari atau tutup dekat high + naik ≥ 3%), likuid Rp2 miliar",
+    "D_beli_aturan": "Sinyal BELI (breakout bervolume atau retest support di tren naik)",
+    "E_ikut_bandar": "Ikut Bandar (volume-based): likuid Rp2 miliar, volume ≥ 1,8×, harga naik, tutup dekat high, OBV atau A/D 5 hari naik, breakout highest 20 hari. Bukan broker summary/foreign flow."
+  },
+  "catatan_next_day": "Return diukur tutup hari sinyal → tutup hari bursa berikutnya. Bukan jaminan hasil ke depan.",
+  "catatan_trade_beli": "Simulasi sinyal BELI: masuk di open hari berikutnya, keluar di SL / TP1 (1,5R) / sinyal JUAL / maksimal 20 hari. Kalau SL dan TP1 tersentuh di hari yang sama, dihitung kalah di SL (konservatif).",
+  "next_day": {
+    "A_vol_spike": {
+      "definisi": "Volume ≥ 1,8× rata-rata 20 hari, nilai transaksi 20 hari ≥ Rp2 miliar",
+      "n": 37663,
+      "n_ge_10": 1641,
+      "n_ge_5": 4027,
+      "n_ge_0": 17952,
+      "n_le_m5": 5408,
+      "pct_ge_10": 4.36,
+      "pct_ge_5": 10.69,
+      "pct_ge_0": 47.66,
+      "pct_le_m5": 14.36,
+      "median_pct": -0.48,
+      "avg_pct": -0.24
+    },
+    "B_breakout_vol": {
+      "definisi": "Tutup ≥ highest 20 hari + volume ≥ 1,5× + nilai 20 hari ≥ Rp2 miliar",
+      "n": 10331,
+      "n_ge_10": 654,
+      "n_ge_5": 1407,
+      "n_ge_0": 4871,
+      "n_le_m5": 1509,
+      "pct_ge_10": 6.33,
+      "pct_ge_5": 13.62,
+      "pct_ge_0": 47.15,
+      "pct_le_m5": 14.61,
+      "median_pct": -0.51,
+      "avg_pct": 0.16
+    },
+    "C_screener": {
+      "definisi": "Sinyal 'potensi naik kuat' di app: volume ≥ 1,8× dan (breakout 20 hari atau tutup dekat high + naik ≥ 3%), likuid Rp2 miliar",
+      "n": 12363,
+      "n_ge_10": 861,
+      "n_ge_5": 1805,
+      "n_ge_0": 5625,
+      "n_le_m5": 2095,
+      "pct_ge_10": 6.96,
+      "pct_ge_5": 14.6,
+      "pct_ge_0": 45.5,
+      "pct_le_m5": 16.95,
+      "median_pct": -0.69,
+      "avg_pct": 0.08
+    },
+    "D_beli_aturan": {
+      "definisi": "Sinyal BELI (breakout bervolume atau retest support di tren naik)",
+      "n": 44719,
+      "n_ge_10": 2401,
+      "n_ge_5": 6741,
+      "n_ge_0": 26173,
+      "n_le_m5": 5348,
+      "pct_ge_10": 5.37,
+      "pct_ge_5": 15.07,
+      "pct_ge_0": 58.53,
+      "pct_le_m5": 11.96,
+      "median_pct": 0.0,
+      "avg_pct": 0.48
+    },
+    "E_ikut_bandar": {
+      "definisi": "Ikut Bandar (volume-based): likuid Rp2 miliar, volume ≥ 1,8×, harga naik, tutup dekat high, OBV atau A/D 5 hari naik, breakout highest 20 hari. Bukan broker summary/foreign flow.",
+      "n": 4789,
+      "n_ge_10": 415,
+      "n_ge_5": 798,
+      "n_ge_0": 2257,
+      "n_le_m5": 787,
+      "pct_ge_10": 8.67,
+      "pct_ge_5": 16.66,
+      "pct_ge_0": 47.13,
+      "pct_le_m5": 16.43,
+      "median_pct": -0.53,
+      "avg_pct": 0.42
+    }
+  },
+  "day5": {
+    "E_ikut_bandar": {
+      "definisi": "Return tutup hari sinyal Ikut Bandar → tutup 5 hari bursa kemudian.",
+      "n": 4785,
+      "n_ge_10": 834,
+      "n_ge_5": 1273,
+      "n_ge_0": 2252,
+      "n_le_m5": 1450,
+      "pct_ge_10": 17.43,
+      "pct_ge_5": 26.6,
+      "pct_ge_0": 47.06,
+      "pct_le_m5": 30.3,
+      "median_pct": -0.84,
+      "avg_pct": 1.08
+    }
+  },
+  "trade_beli": {
+    "n": 44719,
+    "n_ge_10": 6635,
+    "n_ge_5": 14263,
+    "n_ge_0": 22420,
+    "n_le_m5": 14663,
+    "pct_ge_10": 14.84,
+    "pct_ge_5": 31.89,
+    "pct_ge_0": 50.14,
+    "pct_le_m5": 32.79,
+    "median_pct": 0.0,
+    "avg_pct": -0.26,
+    "win_rate": 39.32,
+    "n_trades": 44719,
+    "n_win": 17585,
+    "n_lose": 27134
+  },
+  "trade_beli_zona": {
+    "definisi": "Sinyal BELI, tapi hanya masuk kalau hari berikutnya harga turun/masih di area masuk (≤ batas atas zona). Isi di open atau batas atas zona, keluar di SL / TP1 / maks 20 hari (SL & TP hari sama = kalah).",
+    "n_trades": 41419,
+    "n_skip_lewat_zona": 3300,
+    "win_rate": 37.04,
+    "median_pct": -1.85,
+    "avg_pct": -0.41
+  },
+  "market": "id",
+  "min_value_likuid": 2000000000,
+  "catatan_ikut_bandar": "Sinyal 'Ikut Bandar' TIDAK memakai broker summary atau foreign flow (data itu tidak tersedia di sumber gratis app ini). Ini inferensi dari volume, nilai transaksi, OBV, Accumulation/Distribution, dan breakout harga. Bukan jejak sekuritas tertentu."
+}
